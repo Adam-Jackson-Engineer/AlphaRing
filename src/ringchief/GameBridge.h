@@ -18,5 +18,12 @@ namespace RingChief::Game {
     void ReportMatchEnd(int match_epoch);
     void SlotsChanged();                // a slot's profile was picked in the overlay
 
+    // Player count / AlphaRing on-off. Use this instead of writing the settings directly:
+    // during a match it asks first (DrawSplitGuard), and it allows one change per few seconds,
+    // because changing these mid-match or in quick succession can crash Halo.
+    void RequestSplitChange(int players, bool enabled);
+    double SplitChangeWait();           // seconds until another change is allowed (0 = now)
+    void DrawSplitGuard();              // every overlay frame: the "Change during a match?" box
+
     Session* Get();
 }

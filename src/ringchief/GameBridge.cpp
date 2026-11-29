@@ -122,6 +122,18 @@ namespace RingChief::Game {
             }
         }
 
+        // ---- Split-screen change guard
+        // Changing the player count or turning AlphaRing on/off during a match, or several
+        // times in quick succession, can crash Halo. Every such change goes through here:
+        // in menus it applies at once (at most one change every kSplitCooldown seconds); in a
+        // match the overlay asks first, and remote changes (website / phone) are refused.
+        constexpr double kSplitCooldown = 3.0;
+        double g_split_changed_at = -1e9;
+        struct SplitAsk { bool open = false; bool focus = false; int players = 1; bool enabled = true; } g_split_ask;
+
+        double SplitWait() { return (std::max)(0.0, g_split_changed_at + kSplitCooldown - Now()); }
+        void ApplySplit(int players, bool enabled);   // defined after g_session
+
         class MccAdapter : public GameAdapter {
         public:
             std::string InstanceId() override { return id_; }
@@ -247,6 +259,15 @@ namespace RingChief::Game {
                     }
                 }
 
+                bool want_enabled = flag("enabled") ? set["enabled"].get<bool>() : ss->b_override;
+                bool split_change = players != std::clamp(ss->player_count, 1, 4) || want_enabled != ss->b_override;
+                if (split_change && MCC::IsInGame()) {
+                    err = "Halo is in a match. Change players or AlphaRing between matches (or on the PC, which asks first).";
+                    return false;
+                }
+                if (split_change && SplitWait() > 0) { err = "Wait a few seconds between player changes"; return false; }
+
+                if (split_change) g_split_changed_at = Now();
                 ss->player_count = players;
                 if (set_pads) for (int i = 0; i < 4; i++) CGameManager::get_profile(i)->controller_index = pads[i];
                 if (flag("keyboardP1")) ss->b_player0_use_km = set["keyboardP1"].get<bool>();
@@ -264,6 +285,59 @@ namespace RingChief::Game {
 
         std::unique_ptr<MccAdapter> g_adapter;
         std::unique_ptr<Session> g_session;
+
+        void ApplySplit(int players, bool enabled) {
+            auto* ss = AlphaRing::Global::MCC::Splitscreen();
+            LOG_INFO("[RINGCHIEF] Split change: players {} -> {}, AlphaRing {} -> {}{}", ss->player_count, players,
+                     ss->b_override ? "on" : "off", enabled ? "on" : "off", MCC::IsInGame() ? " (in a match, confirmed)" : "");
+            g_split_changed_at = Now();
+            ss->player_count = players;
+            SetEnabled(enabled);
+            if (g_session) g_session->SlotsChanged();
+        }
+    }
+
+    void RequestSplitChange(int players, bool enabled) {
+        auto* ss = AlphaRing::Global::MCC::Splitscreen();
+        players = std::clamp(players, 1, 4);
+        if (players == ss->player_count && enabled == ss->b_override) return;
+        if (MCC::IsInGame()) { g_split_ask = {true, true, players, enabled}; return; }
+        if (SplitWait() > 0) return;   // the controls show the countdown
+        ApplySplit(players, enabled);
+    }
+
+    double SplitChangeWait() { return SplitWait(); }
+
+    void DrawSplitGuard() {
+        if (!g_split_ask.open) return;
+        auto* ss = AlphaRing::Global::MCC::Splitscreen();
+        ImGuiIO& io = ImGui::GetIO();
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.4f), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (g_split_ask.focus) { ImGui::SetNextWindowFocus(); g_split_ask.focus = false; }
+        if (ImGui::Begin("Change during a match?##ringchief_split", nullptr,
+                         ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+            const bool in_game = MCC::IsInGame();
+            ImGui::TextColored(ImVec4(0.95f, 0.75f, 0.3f, 1), in_game ? "Halo is in a match." : "The match has ended.");
+            if (g_split_ask.players != ss->player_count)
+                ImGui::BulletText("Players on this screen: %d -> %d", ss->player_count, g_split_ask.players);
+            if (g_split_ask.enabled != ss->b_override)
+                ImGui::BulletText("AlphaRing: %s -> %s", ss->b_override ? "on" : "off", g_split_ask.enabled ? "on" : "off");
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24);
+            ImGui::TextWrapped(in_game
+                ? "Changing this during a match can crash Halo. Safer: finish or leave the match first, then change it in the menu."
+                : "It's safe to change now.");
+            ImGui::PopTextWrapPos();
+            double wait = SplitWait();
+            char label[48];
+            if (wait > 0) snprintf(label, sizeof(label), "Wait %.0fs##apply", wait + 0.5);
+            else snprintf(label, sizeof(label), in_game ? "Change anyway##apply" : "Change it##apply");
+            ImGui::BeginDisabled(wait > 0);
+            if (ImGui::Button(label)) { g_split_ask.open = false; ApplySplit(g_split_ask.players, g_split_ask.enabled); }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel##split")) g_split_ask.open = false;
+        }
+        ImGui::End();
     }
 
     Session* Get() { return g_session.get(); }
@@ -373,19 +447,19 @@ namespace RingChief::Game {
                 char label[8];
                 snprintf(label, sizeof(label), "%d##players", n);
                 if (n > 1) ImGui::SameLine();
-                if (ImGui::RadioButton(label, players == n) && players != n) {
-                    // Always AlphaRing input: player N = controller N, profiles applied.
-                    ss->player_count = n;
-                    SetEnabled(true);
-                    g_session->SlotsChanged();
-                }
+                if (ImGui::RadioButton(label, players == n) && players != n)
+                    RequestSplitChange(n, true);   // AlphaRing input: player N = controller N, profiles applied
             }
             if (ImGui::IsItemHovered())
                 ImGui::SetTooltip("With Nucleus, join the LAN lobby first, then add players here.");
+            if (double wait = SplitWait(); wait > 0)
+                ImGui::TextDisabled("Changed. Wait %.0fs before changing players again.", wait + 0.5);
+            else if (MCC::IsInGame())
+                ImGui::TextDisabled("In a match: changing players or AlphaRing asks first.");
 
             if (!ss->b_override) {
                 ImGui::TextDisabled("AlphaRing is off on this screen: Halo uses its own profile and controls.");
-                if (ImGui::SmallButton("Turn on")) { SetEnabled(true); g_session->SlotsChanged(); }
+                if (ImGui::SmallButton("Turn on")) RequestSplitChange(ss->player_count, true);
                 return;
             }
             const bool* connected = ConnectedControllers();
@@ -412,7 +486,7 @@ namespace RingChief::Game {
                     ImGui::EndCombo();
                 }
             }
-            if (ImGui::SmallButton("Turn AlphaRing off on this screen")) { SetEnabled(false); g_session->SlotsChanged(); }
+            if (ImGui::SmallButton("Turn AlphaRing off on this screen")) RequestSplitChange(ss->player_count, false);
         }
 
         // Phone remote + adding people, from the server's "pc" frame.

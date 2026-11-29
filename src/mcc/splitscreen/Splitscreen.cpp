@@ -248,6 +248,8 @@ namespace MCC::Splitscreen {
         if (show_ringchief) {
             RingChief::Game::DrawWindow(&show_ringchief);
         }
+
+        RingChief::Game::DrawSplitGuard();   // "Change during a match?" confirmation
     }
 
     void ProfileContext(int index) {
@@ -311,7 +313,9 @@ namespace MCC::Splitscreen {
         static bool s_pending_profile_reload = false;
 
         if (ImGui::BeginMenuBar()) {
-            ImGui::MenuItem(p_setting->b_override ? "Disable" : "Enable", nullptr, &p_setting->b_override);
+            // Through Ring Chief's guard: asks first during a match, one change per few seconds.
+            if (ImGui::MenuItem(p_setting->b_override ? "Disable" : "Enable"))
+                RingChief::Game::RequestSplitChange(p_setting->player_count, !p_setting->b_override);
             if (ImGui::BeginMenu("Profiles")) {
                 if (ImGui::MenuItem("Refresh All")) {
                     // Defer reload until menu is closed to avoid use-after-free
@@ -362,9 +366,8 @@ namespace MCC::Splitscreen {
 #pragma region player count
             ImGui::PushItemWidth(200);
             int count = p_setting->player_count;
-            if (ImGui::InputInt("Players", &count) && count >= 1 && count <=4) {
-                p_setting->player_count = count;
-            }
+            if (ImGui::InputInt("Players", &count) && count >= 1 && count <=4)
+                RingChief::Game::RequestSplitChange(count, p_setting->b_override);
             ImGui::PopItemWidth();
             ImGui::EndMenuBar();
 #pragma endregion

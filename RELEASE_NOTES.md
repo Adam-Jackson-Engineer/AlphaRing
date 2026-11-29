@@ -8,6 +8,7 @@ Launch MCC with **Anti-Cheat Disabled**, then press **Sign in with a code** in t
 window and enter the code on your phone at `halo.dronedude.app/code`.
 
 ### In this build
+- **Safer split-screen changes:** changing the number of players or turning AlphaRing on/off during a match now asks first ("Change during a match?"), and only one change is allowed every 3 seconds. Changes from the website or phone are refused during a match. (Changing these mid-match, or quickly in a row, could crash Halo.)
 - Ring Chief sign-in (code from your phone, or Group ID and password; remember on this PC, play offline).
 - Profiles, armor, controls and teams come from the group on halo.dronedude.app; phone edits apply live.
 - One PC connection shared by every MCC window on that PC (works with Nucleus Co-op), with failover.

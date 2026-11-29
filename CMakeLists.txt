@@ -40,10 +40,13 @@ add_library(tinyxml2 SHARED IMPORTED)
 include_directories(${CMAKE_SOURCE_DIR}/lib/tinyxml2/inc)
 set_target_properties(tinyxml2 PROPERTIES IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/lib/tinyxml2/lib/${CMAKE_BUILD_TYPE}/tinyxml2.lib")
 
-# minhook
-add_library(minhook SHARED IMPORTED)
+# minhook: built from source (lib/minhook/src, MinHook 1.3.4 b428932 + AlphaRing changes:
+# MH_RemoveHook(force) and thread enumeration without Toolhelp32, see hook.c)
 include_directories(${CMAKE_SOURCE_DIR}/lib/minhook/inc)
-set_target_properties(minhook PROPERTIES IMPORTED_IMPLIB "${CMAKE_SOURCE_DIR}/lib/minhook/lib/${CMAKE_BUILD_TYPE}/libMinhook.x64.lib")
+add_library(minhook STATIC
+        lib/minhook/src/buffer.c lib/minhook/src/hook.c lib/minhook/src/trampoline.c
+        lib/minhook/src/hde/hde32.c lib/minhook/src/hde/hde64.c)
+target_include_directories(minhook PRIVATE ${CMAKE_SOURCE_DIR}/lib/minhook/inc)
 
 # utils
 file(GLOB_RECURSE UTILS_SRC ${CMAKE_SOURCE_DIR}/lib/utils/src/*.cpp)
@@ -84,11 +87,11 @@ option(RINGCHIEF_TESTS "Build the Ring Chief test executable" ON)
 if (RINGCHIEF_TESTS)
     add_executable(ringchief_tests
             tests/main.cpp tests/ringchief_tests.cpp tests/integration_tests.cpp
-            tests/storage_tests.cpp tests/profile_tests.cpp tests/locallink_tests.cpp tests/session_tests.cpp
+            tests/storage_tests.cpp tests/profile_tests.cpp tests/locallink_tests.cpp tests/session_tests.cpp tests/minhook_tests.cpp
             src/ringchief/Http.cpp src/ringchief/LocalLink.cpp src/ringchief/ProfileV5.cpp
             src/ringchief/Session.cpp src/ringchief/Storage.cpp src/mcc/CUserProfileJson.cpp)
     target_compile_definitions(ringchief_tests PRIVATE RINGCHIEF_TEST_FIXTURES="${CMAKE_SOURCE_DIR}/tests/fixtures")
-    target_link_libraries(ringchief_tests PRIVATE ws2_32 winhttp crypt32 shell32 ole32)
+    target_link_libraries(ringchief_tests PRIVATE minhook ws2_32 winhttp crypt32 shell32 ole32)
     target_compile_options(ringchief_tests PRIVATE /utf-8)
     enable_testing()
     add_test(NAME ringchief_tests COMMAND ringchief_tests)

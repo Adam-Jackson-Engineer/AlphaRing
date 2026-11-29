@@ -41,6 +41,10 @@ namespace RingChief {
         // if the server answered (401 = token rejected), 0 for network errors.
         bool Connect(const ServerAddr& server, const std::string& path, const std::string& bearer,
                      int& http_status, std::string& err);
+    private:
+        bool ConnectOnce(const ServerAddr& server, const std::string& path, const std::string& bearer,
+                         int& http_status, std::string& err, bool direct);
+    public:
         // Thread-safe.
         bool Send(const std::string& text);
         // Blocks until a whole text message arrives. False when closed or on error.

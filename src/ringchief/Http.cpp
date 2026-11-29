@@ -28,7 +28,13 @@ namespace RingChief {
             }
         }
 
-        HINTERNET OpenSession(int timeout_ms) {
+        // direct = no proxy at all (used to retry a refused WebSocket upgrade, see Connect).
+        HINTERNET OpenSession(int timeout_ms, bool direct = false) {
+            if (direct) {
+                HINTERNET d = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+                if (d) WinHttpSetTimeouts(d, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
+                return d;
+            }
             HINTERNET s = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
             if (!s) s = WinHttpOpen(kUserAgent, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
             if (s) WinHttpSetTimeouts(s, timeout_ms, timeout_ms, timeout_ms, timeout_ms);
@@ -126,9 +132,19 @@ namespace RingChief {
 
     bool WebSocket::Connect(const ServerAddr& server, const std::string& path, const std::string& bearer,
                             int& http_status, std::string& err) {
+        // An upgrade that comes back 404 means the request reached the site without its
+        // WebSocket headers (seen in MCC under Nucleus Co-op, likely a proxy on the way).
+        // Try once more with no proxy before giving up.
+        if (ConnectOnce(server, path, bearer, http_status, err, false) ) return true;
+        if (http_status != 404) return false;
+        return ConnectOnce(server, path, bearer, http_status, err, true);
+    }
+
+    bool WebSocket::ConnectOnce(const ServerAddr& server, const std::string& path, const std::string& bearer,
+                                int& http_status, std::string& err, bool direct) {
         http_status = 0;
         closed_ = false;
-        session_ = OpenSession(10000);
+        session_ = OpenSession(10000, direct);
         if (!session_) { err = LastError("WinHttpOpen"); return false; }
         connect_ = WinHttpConnect(session_, server.host.c_str(), server.port, 0);
         if (!connect_) { err = LastError("Connect"); Close(); return false; }

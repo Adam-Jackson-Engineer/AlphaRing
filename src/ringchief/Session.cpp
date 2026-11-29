@@ -1,6 +1,7 @@
 #include "Session.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <ctime>
 
@@ -130,6 +131,21 @@ namespace RingChief {
         pair_code_.clear();
         state_ = State::Working;
         StartWorker(server_, "", json{{"hostname", game_.InstanceId()}}.dump(), true);
+    }
+
+    void Session::JoinWithGroupCode(const std::string& server, const std::string& code, bool remember) {
+        if (link_.GetRole() == LocalLink::Role::Follower) return;
+        server_input_ = server;
+        remember_ = remember;
+        std::string err;
+        if (!ParseServer(server, server_, err)) { error_ = err; return; }
+        std::string clean;
+        for (char c : code) if (std::isalnum(static_cast<unsigned char>(c))) clean += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (clean.size() < 4) { error_ = "Enter the group's code"; return; }
+        error_.clear();
+        pair_code_.clear();
+        state_ = State::Working;
+        StartWorker(server_, "", json{{"code", clean}, {"hostname", game_.InstanceId()}}.dump(), false, "/api/hub/join");
     }
 
     void Session::CancelLogin() {
@@ -281,15 +297,16 @@ namespace RingChief {
         return false;
     }
 
-    void Session::StartWorker(const ServerAddr& server, const std::string& token, const std::string& login_body, bool pair) {
+    void Session::StartWorker(const ServerAddr& server, const std::string& token, const std::string& login_body, bool pair,
+                              const std::string& login_path) {
         StopWorker();
         stopping_ = false;
-        worker_ = std::thread([this, server, token, login_body, pair]() {
+        worker_ = std::thread([this, server, token, login_body, pair, login_path]() {
             std::string tok = token;
             if (pair) {
                 if (!WaitForPairing(server, login_body, tok)) return;
             } else if (!login_body.empty()) {
-                HttpResult r = PostJson(server, "/api/hub/login", login_body);
+                HttpResult r = PostJson(server, login_path, login_body);
                 if (r.status != 200) { Push({Event::LoginFailed, ErrorFrom(r), {}}); return; }
                 json j;
                 try { j = json::parse(r.body); } catch (...) { Push({Event::LoginFailed, "Unexpected reply from the server", {}}); return; }

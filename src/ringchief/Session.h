@@ -79,6 +79,9 @@ namespace RingChief {
         void Login(const std::string& server, const std::string& group_id, const std::string& password, bool remember);
         // Sign in without a password: shows a code to approve from a phone (PairCode()).
         void LoginWithCode(const std::string& server, bool remember);
+        // Join a group with its add code (the one friends use on the website). No password.
+        // Also used to switch an online PC to another group.
+        void JoinWithGroupCode(const std::string& server, const std::string& code, bool remember);
         void CancelLogin();
         void PlayOffline();                              // latest local copy of the group
         bool PlayFromBackup(const std::string& path);    // a specific local backup
@@ -118,7 +121,8 @@ namespace RingChief {
     private:
         struct Event { enum Kind { PairCode, LoginOk, LoginFailed, Connected, Frame, Disconnected, AuthFailed } kind; std::string text; json data; };
 
-        void StartWorker(const ServerAddr& server, const std::string& token, const std::string& login_body, bool pair = false);
+        void StartWorker(const ServerAddr& server, const std::string& token, const std::string& login_body, bool pair = false,
+                         const std::string& login_path = "/api/hub/login");
         bool WaitForPairing(const ServerAddr& server, const std::string& body, std::string& token);   // worker thread
         void SaveCurrentLogin();
         void StopWorker();

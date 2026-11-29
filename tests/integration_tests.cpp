@@ -243,3 +243,31 @@ TEST_CASE("pairing: code sign-in, remote and group tools against the halo server
         CHECK(s.Error().find("signed out") != std::string::npos);
     }
 }
+
+TEST_CASE("joincode: a PC joins a group with its add code, and the host can disconnect it" * doctest::skip(Env("RC_JOIN_SERVER").empty())) {
+    const std::string server = Env("RC_JOIN_SERVER");
+    const std::string code = Env("RC_JOIN_CODE");
+    const std::string group = Env("RC_JOIN_GROUP");
+    const uint16_t port = static_cast<uint16_t>(std::stoi(Env("RC_IT_PORT")));
+    Session::Options opt;
+    opt.local_port = port;
+    opt.use_storage = false;
+    opt.client = "ringchief-joincode-test";
+    testutil::FakeGame game("JOIN-PC_1");
+    auto say = [](const std::string& text) { std::puts(text.c_str()); std::fflush(stdout); };
+    Session s(game, opt);
+    s.Start();
+    auto run = [&](const std::function<bool()>& done, double sec = 15) {
+        return testutil::PollUntil([&] { s.Tick(Now()); }, done, sec);
+    };
+    s.JoinWithGroupCode(server, "ZZZZ-ZZZZ", false);
+    REQUIRE(run([&] { return s.GetState() == Session::State::LoggedOut && !s.Error().empty(); }));
+    MESSAGE("wrong code -> " << s.Error());
+    s.JoinWithGroupCode(server, code, false);
+    REQUIRE(run([&] { return s.GetState() == Session::State::Online && s.GroupName() == group; }));
+    say("RC_JOIN_ONLINE");
+    // The driver presses "Disconnect all PCs": the PC is signed out and says why.
+    REQUIRE(run([&] { return s.GetState() == Session::State::LoggedOut; }, 20));
+    say("RC_JOIN_SIGNED_OUT " + s.Error());
+    s.Shutdown();
+}

@@ -591,7 +591,7 @@ namespace RingChief::Game {
         ImGui::SetNextWindowPos(ImVec2(480, 60), ImGuiCond_FirstUseEver);
         if (!ImGui::Begin("Ring Chief", open, ImGuiWindowFlags_AlwaysAutoResize)) { ImGui::End(); return; }
 
-        static char server[160] = {0}, group[64] = {0}, password[128] = {0};
+        static char server[160] = {0}, group[64] = {0}, password[128] = {0}, join_code[24] = {0};
         static bool remember = true, filled = false;
         if (!filled) {
             strncpy_s(server, s->ServerInput().c_str(), _TRUNCATE);
@@ -633,8 +633,13 @@ namespace RingChief::Game {
                 ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1), "Signing in...");
                 if (ImGui::Button("Cancel")) s->CancelLogin();
             } else {
-                ImGui::TextWrapped("Sign in to load your Spartans. No group needed.");
+                ImGui::TextWrapped("Join your group with its code (the same code friends use on the website):");
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+                bool go = ImGui::InputTextWithHint("##groupcode", "ABCD-EFGH", join_code, sizeof(join_code), ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::SameLine();
+                if (ImGui::Button("Join group") || go) s->JoinWithGroupCode(server, join_code, remember);
                 ImGui::Spacing();
+                ImGui::TextDisabled("Or sign in as yourself (no group needed):");
                 if (ImGui::Button("Sign in with a code")) s->LoginWithCode(server, remember);
                 ImGui::SameLine();
                 if (ImGui::Button("Play offline")) s->PlayOffline();
@@ -661,6 +666,13 @@ namespace RingChief::Game {
             if (s->FollowerCount()) ImGui::Text("Other screens on this PC: %zu", s->FollowerCount());
             if (!s->Error().empty() && state != Session::State::Online) ImGui::TextColored(ImVec4(0.95f, 0.8f, 0.3f, 1), "%s", s->Error().c_str());
             FriendsSection();
+            if (ImGui::CollapsingHeader("Switch group")) {
+                ImGui::TextWrapped("Enter another group's code to move this PC to that group.");
+                ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9);
+                bool go = ImGui::InputTextWithHint("##switchcode", "ABCD-EFGH", join_code, sizeof(join_code), ImGuiInputTextFlags_EnterReturnsTrue);
+                ImGui::SameLine();
+                if (ImGui::Button("Switch") || go) { s->JoinWithGroupCode(server, join_code, true); join_code[0] = 0; }
+            }
             ImGui::Separator();
             ScreenSection();
             ImGui::Separator();

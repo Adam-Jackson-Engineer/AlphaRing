@@ -41,6 +41,21 @@ namespace RingChief {
             return s;
         }
 
+        // " from <server>, HTTP/2 [, cf]" for error messages: who answered and how.
+        std::string Answered(HINTERNET request) {
+            std::string out;
+            wchar_t server[128] = {0};
+            DWORD size = sizeof(server);
+            if (WinHttpQueryHeaders(request, WINHTTP_QUERY_SERVER, WINHTTP_HEADER_NAME_BY_INDEX, server, &size, WINHTTP_NO_HEADER_INDEX)) {
+                out += " from ";
+                for (const wchar_t* c = server; *c && out.size() < 60; c++) out += (*c < 128 ? (char)*c : '?');
+            }
+            DWORD used = 0; size = sizeof(used);
+            if (WinHttpQueryOption(request, WINHTTP_OPTION_HTTP_PROTOCOL_USED, &used, &size))
+                out += (used & WINHTTP_PROTOCOL_FLAG_HTTP2) ? ", HTTP/2" : ", HTTP/1.1";
+            return out;
+        }
+
         int StatusOf(HINTERNET request) {
             DWORD status = 0, size = sizeof(status);
             WinHttpQueryHeaders(request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
@@ -146,6 +161,10 @@ namespace RingChief {
         closed_ = false;
         session_ = OpenSession(10000, direct);
         if (!session_) { err = LastError("WinHttpOpen"); return false; }
+        // WebSockets need HTTP/1.1 (an HTTP/2 request drops the Upgrade header and the site
+        // answers 404). Ask for plain HTTP/1.1 even if something in the game enabled HTTP/2.
+        DWORD http11_only = 0;
+        WinHttpSetOption(session_, WINHTTP_OPTION_ENABLE_HTTP_PROTOCOL, &http11_only, sizeof(http11_only));
         connect_ = WinHttpConnect(session_, server.host.c_str(), server.port, 0);
         if (!connect_) { err = LastError("Connect"); Close(); return false; }
         HINTERNET request = WinHttpOpenRequest(connect_, L"GET", (server.base_path + Widen(path)).c_str(), nullptr,
@@ -161,7 +180,7 @@ namespace RingChief {
         }
         http_status = StatusOf(request);
         if (http_status != 101) {
-            err = http_status == 401 ? "Login expired, sign in again" : "Server refused the connection (HTTP " + std::to_string(http_status) + ")";
+            err = http_status == 401 ? "Login expired, sign in again" : "Server refused the connection (HTTP " + std::to_string(http_status) + Answered(request) + ")";
             WinHttpCloseHandle(request); Close(); return false;
         }
         socket_ = WinHttpWebSocketCompleteUpgrade(request, 0);

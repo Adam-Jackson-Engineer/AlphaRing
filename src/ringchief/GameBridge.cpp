@@ -169,10 +169,14 @@ namespace RingChief::Game {
                 LOG_INFO("[RINGCHIEF] Slot {} claimed by {}", slot, id);
             }
 
+            // A player's own team first; otherwise the seat's ("seat:<instanceId>:<slot>"), so an
+            // empty seat set on the board keeps its colour for whoever sits down there.
             void ApplyTeams(const std::map<std::string, int>& teams) override {
                 g_teams = teams;
                 for (int i = 0; i < 4; i++) {
-                    auto t = teams.find(ProfileManager::selected_profile_key[i]);
+                    auto t = teams.end();
+                    if (!ProfileManager::selected_profile_key[i].empty()) t = teams.find(ProfileManager::selected_profile_key[i]);
+                    if (t == teams.end()) t = teams.find("seat:" + id_ + ":" + std::to_string(i));
                     if (t != teams.end()) ProfileManager::SetSlotTeam(i, t->second);
                 }
             }

@@ -25,6 +25,9 @@ ProfileContainer_t::ProfileContainer_t() {
         profiles[i].controller_index = controller_map[i];
         profiles[i].id = id + i;
         swprintf(profiles[i].name, L"Player %d", i + 1);
+        profiles[i].layout = 0;            // Universal Default until a profile is applied
+        profiles[i].layout_game = -1;
+        memset(profiles[i].layout_overrides, 0xFF, sizeof(profiles[i].layout_overrides));
     }
 }
 

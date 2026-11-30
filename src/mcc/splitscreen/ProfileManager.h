@@ -36,7 +36,7 @@ namespace MCC::Splitscreen {
 
     const char* GetPresetName(ControllerPreset preset);
     const char* GetTeamName(Team team);
-    void ApplyControllerPreset(CGamepadMapping& mapping, ControllerPreset preset);
+    void SetSlotLayout(int slot_index, int layout, const unsigned char* overrides);
     void ChangePlayerTeam(int slot_index, Team team);
 
     // Emblem configuration (for in-game display)
@@ -73,7 +73,8 @@ namespace MCC::Splitscreen {
         wchar_t service_tag[5];         // 4-char service tag + null terminator
         int rank_xp;                    // Simplified XP (0-10000)
         int rank_level;                 // Computed rank (1-50)
-        ControllerPreset controller_preset; // Controller scheme preset
+        ControllerPreset controller_preset; // Controller scheme preset (Custom = base_preset + changes)
+        int base_preset = 0;            // the named layout a Custom mapping started from (0-5)
         Team team_preference;           // Preferred team for team games
         EmblemConfig emblem;            // Player emblem/insignia
         CUserProfile user_profile;      // Full game profile (armor, settings)

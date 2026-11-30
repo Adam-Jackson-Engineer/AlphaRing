@@ -16,6 +16,13 @@
             CGamepadMapping mapping;
             CUserProfile profile;
 
+            // Button layout (Ring Chief): `mapping` is rebuilt from MCC's own table for this
+            // layout whenever the running game changes (layouts differ per game), with the
+            // player's website changes on top. layout -1 = mapping was set by hand; keep it.
+            int layout = 0;
+            int layout_game = -1;              // game `mapping` was built for
+            unsigned char layout_overrides[66]; // 0xFF = keep the layout's button
+
             // Pending team application (for applying when game starts)
             bool team_pending = false;
             int pending_team = 0;

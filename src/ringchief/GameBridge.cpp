@@ -66,6 +66,7 @@ namespace RingChief::Game {
             p.controller_preset = static_cast<MCC::Splitscreen::ControllerPreset>(v.controller_preset);
             p.team_preference = static_cast<MCC::Splitscreen::Team>(v.team_preference);
             if (v.has_custom_mapping) p.gamepad_mapping = v.custom_mapping;
+            p.base_preset = (v.base_preset >= 0 && v.base_preset <= 5) ? v.base_preset : 0;   // 6 = old custom
             p.user_profile = BuildUserProfile(v.raw);   // what the overlay's editors show
             if (v.raw.contains("stats") && v.raw["stats"].is_object()) {
                 const auto& s = v.raw["stats"];

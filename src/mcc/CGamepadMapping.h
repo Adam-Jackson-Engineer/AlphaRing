@@ -14,7 +14,7 @@ struct CGamepadMapping {
 
     eButton actions[66];
 
-    void ImGuiContext();
+    bool ImGuiContext();   // true when a button was changed
 
     static const std::array<const char*, 16>* ButtonNames();
     static const std::array<const char*, 66>* ActionNames();

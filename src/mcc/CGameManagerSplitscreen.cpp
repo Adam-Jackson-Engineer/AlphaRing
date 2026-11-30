@@ -5,6 +5,10 @@
 #include "./mcc.h"
 #include "global/Global.h"
 #include "input/Input.h"
+#include "CGameGlobal.h"
+#include "CUserProfileJson.h"
+#include "ringchief/ControllerLayouts.h"
+#include <cstring>
 
 void CGameManager::set_vibration(CGameManager *self, DWORD dwUserIndex, XINPUT_VIBRATION *pVibration) {
     CInputDevice* p_device;
@@ -130,6 +134,24 @@ CUserProfile* CGameManager::get_player_profile(CGameManager *self, __int64 xid) 
     return &get_profile(get_index(xid))->profile;
 }
 
+// Layouts differ per game: rebuild a slot's buttons the first time the running game asks
+// for them (and after a game switch). Slots with a hand-set mapping (layout -1) are kept.
+static CGamepadMapping* LayoutForCurrentGame(CGameManager::Profile_t* p) {
+    if (p->layout >= 0) {
+        auto* g = GameGlobal();
+        int game = g ? static_cast<int>(g->current_game) : -1;
+        if (p->layout_game != game) {
+            RingChief::Controls::Overrides o;
+            memcpy(o.data(), p->layout_overrides, o.size());
+            RingChief::Controls::BuildLayout(p->mapping, game, p->layout, o);
+            p->layout_game = game;
+            LOG_INFO("[CONTROLS] {}: {} for {}", MCC::Splitscreen::wstring_to_utf8(p->name),
+                     RingChief::Controls::LayoutName(p->layout), RingChief::Controls::GameName(game));
+        }
+    }
+    return &p->mapping;
+}
+
 CGamepadMapping* CGameManager::retrive_gamepad_mapping(CGameManager *self, __int64 xid) {
     auto index = get_index(xid);
     auto p_setting = AlphaRing::Global::MCC::Splitscreen();
@@ -142,7 +164,7 @@ CGamepadMapping* CGameManager::retrive_gamepad_mapping(CGameManager *self, __int
         return ppOriginal.retrive_gamepad_mapping(self, get_xuid(0));
 
     if (p_setting->b_use_player0_profile)
-        return &get_profile(0)->mapping;
+        return LayoutForCurrentGame(get_profile(0));
 
-    return &get_profile(get_index(xid))->mapping;
+    return LayoutForCurrentGame(get_profile(get_index(xid)));
 }

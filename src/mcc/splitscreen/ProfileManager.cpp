@@ -1,4 +1,6 @@
 #include "ProfileManager.h"
+#include "ringchief/ControllerLayouts.h"
+#include "../CGameGlobal.h"
 #include "common.h"
 #include "../CGameManager.h"
 #include "../CUserProfileJson.h"
@@ -8,6 +10,8 @@
 #include "../../global/Global.h"
 
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <random>
@@ -629,178 +633,21 @@ namespace MCC::Splitscreen {
 
     
 
-    void ApplyControllerPreset(CGamepadMapping& mapping, ControllerPreset preset) {
-        // Button values (matching CGamepadMapping::eButton)
-        const auto LT = CGamepadMapping::LeftTrigger;
-        const auto RT = CGamepadMapping::RightTrigger;
-        const auto DUp = CGamepadMapping::DpadUp;
-        const auto DDown = CGamepadMapping::DpadDown;
-        const auto DLeft = CGamepadMapping::DpadLeft;
-        const auto DRight = CGamepadMapping::DpadRight;
-        const auto Start = CGamepadMapping::Start;
-        const auto Back = CGamepadMapping::Back;
-        const auto LS = CGamepadMapping::LeftThumb;
-        const auto RS = CGamepadMapping::RightThumb;
-        const auto LB = CGamepadMapping::LeftShoulder;
-        const auto RB = CGamepadMapping::RightShoulder;
-        const auto A = CGamepadMapping::A;
-        const auto B = CGamepadMapping::B;
-        const auto X = CGamepadMapping::X;
-        const auto Y = CGamepadMapping::Y;
-
-        // Action indices in MCC's own order: CGamepadMapping's action_names table, INCLUDING
-        // its two unnamed entries at 11 and 12. Checked against a real MCC mapping saved by
-        // the original AlphaRing (Zoom & Shoot: Back at 20, LS at 13/14, LB at 23).
-        // (Sept 2026 wrongly moved these down by two, which left Scoreboard on its default,
-        // Left Trigger, and broke vehicle buttons. Nov 2026 put them back.)
-        enum Action {
-            Jump = 0, SwitchGrenades = 1, Action_ = 2, Reload = 3, ChangeWeapon = 4,
-            Melee = 5, Flashlight = 6, ThrowGrenade = 7, Fire = 8, Crouch = 9,
-            Zoom = 10, SwapReloadLeft = 13, Sprint = 14, BansheeBomb = 15,
-            Scoreboard = 20, VehicleFunc2 = 21, VehicleFunc3 = 22, Equipment = 23,
-            VehicleFunc1 = 24, UseLeftWeapon = 49
-        };
-        static_assert(UseLeftWeapon < 66, "action index out of range");
-
-        // Clear all mappings first
-        memset(&mapping, 0, sizeof(mapping));
-
-        // Universal presets - present in all MCC games (Reach, CE, H2, H3, ODST, H4).
-        // Base mappings from Halo Reach. Game-specific actions layered in:
-        //   Sprint from H4, SwapReloadLeft/UseLeftWeapon from H2/H3.
-        switch (preset) {
-            case ControllerPreset::UniversalDefaultRecon:
-                // Universal Default (Recon): The standard universal layout.
-                // Reach: LB=SwitchGrenade, B=Melee, X=ArmorAbility, RB=Action/Reload
-                // H4 adds: LB=Sprint | H3 adds: LB=SwapReloadLeft | H2 adds: LT=UseLeftWeapon
-                mapping.actions[Jump] = A;
-                mapping.actions[SwitchGrenades] = LB;
-                mapping.actions[Action_] = RB;
-                mapping.actions[Reload] = RB;
-                mapping.actions[ChangeWeapon] = Y;
-                mapping.actions[Melee] = B;
-                mapping.actions[Flashlight] = DUp;
-                mapping.actions[ThrowGrenade] = LT;
-                mapping.actions[Fire] = RT;
-                mapping.actions[Crouch] = LS;
-                mapping.actions[Zoom] = RS;
-                mapping.actions[Equipment] = X;
-                mapping.actions[Scoreboard] = Back;
-                mapping.actions[Sprint] = LB;
-                mapping.actions[SwapReloadLeft] = LB;
-                mapping.actions[UseLeftWeapon] = LT;
-                break;
-
-            case ControllerPreset::UniversalReclaimer:
-                // Universal Reclaimer: RB=Melee, LB=ArmorAbility, B=Crouch, X=Action/Reload
-                // H4 adds: LS=Sprint | H3 adds: LS=SwapReloadLeft | H2 adds: LT=UseLeftWeapon
-                mapping.actions[Jump] = A;
-                mapping.actions[SwitchGrenades] = DRight;
-                mapping.actions[Action_] = X;
-                mapping.actions[Reload] = X;
-                mapping.actions[ChangeWeapon] = Y;
-                mapping.actions[Melee] = RB;
-                mapping.actions[Flashlight] = DUp;
-                mapping.actions[ThrowGrenade] = LT;
-                mapping.actions[Fire] = RT;
-                mapping.actions[Crouch] = B;
-                mapping.actions[Zoom] = RS;
-                mapping.actions[Equipment] = LB;
-                mapping.actions[Scoreboard] = Back;
-                mapping.actions[Sprint] = LS;
-                mapping.actions[SwapReloadLeft] = LS;
-                mapping.actions[UseLeftWeapon] = LT;
-                break;
-
-            case ControllerPreset::UniversalZoomAndShoot:
-                // Universal Zoom & Shoot: LT=Zoom, RB=ThrowGrenade, RS=Melee
-                // H4 adds: LS=Sprint | H3 adds: LS=SwapReloadLeft | H2 adds: LT=UseLeftWeapon
-                mapping.actions[Jump] = A;
-                mapping.actions[SwitchGrenades] = DRight;
-                mapping.actions[Action_] = X;
-                mapping.actions[Reload] = X;
-                mapping.actions[ChangeWeapon] = Y;
-                mapping.actions[Melee] = RS;
-                mapping.actions[Flashlight] = DUp;
-                mapping.actions[ThrowGrenade] = RB;
-                mapping.actions[Fire] = RT;
-                mapping.actions[Crouch] = B;
-                mapping.actions[Zoom] = LT;
-                mapping.actions[Equipment] = LB;
-                mapping.actions[Scoreboard] = Back;
-                mapping.actions[Sprint] = LS;
-                mapping.actions[SwapReloadLeft] = LS;
-                mapping.actions[UseLeftWeapon] = LT;
-                break;
-
-            case ControllerPreset::UniversalBumpAndJump:
-                // Universal Bump & Jump: LB=Jump, RB=Melee, B=Action/Reload
-                // H4 adds: A=Sprint | H3 adds: A=SwapReloadLeft | H2 adds: LT=UseLeftWeapon
-                mapping.actions[Jump] = LB;
-                mapping.actions[SwitchGrenades] = DRight;
-                mapping.actions[Action_] = B;
-                mapping.actions[Reload] = B;
-                mapping.actions[ChangeWeapon] = Y;
-                mapping.actions[Melee] = RB;
-                mapping.actions[Flashlight] = DUp;
-                mapping.actions[ThrowGrenade] = LT;
-                mapping.actions[Fire] = RT;
-                mapping.actions[Crouch] = LS;
-                mapping.actions[Zoom] = RS;
-                mapping.actions[Equipment] = X;
-                mapping.actions[Scoreboard] = Back;
-                mapping.actions[Sprint] = A;
-                mapping.actions[SwapReloadLeft] = A;
-                mapping.actions[UseLeftWeapon] = LT;
-                break;
-
-            case ControllerPreset::UniversalGreenThumbs:
-                // Universal Green Thumbs: RS=Melee, RB=Zoom, LB=ArmorAbility
-                // H4 adds: LS=Sprint | H3 adds: LS=SwapReloadLeft | H2 adds: LT=UseLeftWeapon
-                mapping.actions[Jump] = A;
-                mapping.actions[SwitchGrenades] = DRight;
-                mapping.actions[Action_] = X;
-                mapping.actions[Reload] = X;
-                mapping.actions[ChangeWeapon] = Y;
-                mapping.actions[Melee] = RS;
-                mapping.actions[Flashlight] = DUp;
-                mapping.actions[ThrowGrenade] = LT;
-                mapping.actions[Fire] = RT;
-                mapping.actions[Crouch] = B;
-                mapping.actions[Zoom] = RB;
-                mapping.actions[Equipment] = LB;
-                mapping.actions[Scoreboard] = Back;
-                mapping.actions[Sprint] = LS;
-                mapping.actions[SwapReloadLeft] = LS;
-                mapping.actions[UseLeftWeapon] = LT;
-                break;
-
-            case ControllerPreset::UniversalInfinite:
-                // Universal Infinite: LB=ThrowGrenade, LT=Zoom, RS=Melee, RB=ArmorAbility
-                // H4 adds: LS=Sprint | H3 adds: LS=SwapReloadLeft | H2 adds: LT=UseLeftWeapon
-                mapping.actions[Jump] = A;
-                mapping.actions[SwitchGrenades] = DRight;
-                mapping.actions[Action_] = X;
-                mapping.actions[Reload] = X;
-                mapping.actions[ChangeWeapon] = Y;
-                mapping.actions[Melee] = RS;
-                mapping.actions[Flashlight] = DUp;
-                mapping.actions[ThrowGrenade] = LB;
-                mapping.actions[Fire] = RT;
-                mapping.actions[Crouch] = B;
-                mapping.actions[Zoom] = LT;
-                mapping.actions[Equipment] = RB;
-                mapping.actions[Scoreboard] = Back;
-                mapping.actions[Sprint] = LS;
-                mapping.actions[SwapReloadLeft] = LS;
-                mapping.actions[UseLeftWeapon] = LT;
-                break;
-
-            case ControllerPreset::Custom:
-            default:
-                // Custom - don't change anything, keep current mapping
-                break;
-        }
+    // Gives a slot a named layout (0-5) plus the player's own changes (66 entries, 0xFF = keep;
+    // null = none). The buttons come from MCC's own table for the running game and are
+    // rebuilt when the game changes (see CGameManager retrive_gamepad_mapping).
+    void SetSlotLayout(int slot_index, int layout, const unsigned char* overrides) {
+        auto p_slot = CGameManager::get_profile(slot_index);
+        if (!p_slot) return;
+        p_slot->layout = (layout >= 0 && layout < RingChief::Controls::kLayoutCount) ? layout : 0;
+        if (overrides) memcpy(p_slot->layout_overrides, overrides, sizeof(p_slot->layout_overrides));
+        else memset(p_slot->layout_overrides, 0xFF, sizeof(p_slot->layout_overrides));
+        auto* g = GameGlobal();
+        int game = g ? static_cast<int>(g->current_game) : -1;
+        RingChief::Controls::Overrides o;
+        memcpy(o.data(), p_slot->layout_overrides, o.size());
+        RingChief::Controls::BuildLayout(p_slot->mapping, game, p_slot->layout, o);
+        p_slot->layout_game = game;
     }
 
     // JSON serialization helpers
@@ -877,11 +724,19 @@ namespace MCC::Splitscreen {
 
         // Apply controller preset
         if (profile.controller_preset != ControllerPreset::Custom) {
-            ApplyControllerPreset(p_slot->mapping, profile.controller_preset);
+            SetSlotLayout(slot_index, static_cast<int>(profile.controller_preset), nullptr);
             LOG_INFO("  Controller preset: {}", GetPresetName(profile.controller_preset));
+        } else if (!profile.v5.is_null()) {
+            // Website layout with the player's own button changes on top.
+            auto o = RingChief::Controls::OverridesFromWebsite(profile.gamepad_mapping, profile.base_preset);
+            SetSlotLayout(slot_index, profile.base_preset, o.data());
+            int changed = 0;
+            for (auto b : o) changed += b != RingChief::Controls::kUnbound;
+            LOG_INFO("  Controller: {} with {} button change(s)", RingChief::Controls::LayoutName(profile.base_preset), changed);
         } else {
-            // Custom - copy the saved mapping
+            // Old local profile: use its saved table as-is.
             memcpy(&p_slot->mapping, &profile.gamepad_mapping, sizeof(CGamepadMapping));
+            p_slot->layout = -1;
             LOG_INFO("  Controller: Custom mapping loaded");
         }
 
@@ -938,7 +793,7 @@ namespace MCC::Splitscreen {
                 break;
             }
         }
-        return std::min(level, 50);
+        return (std::min)(level, 50);
     }
 
     const char* ProfileManager::GetRankName(int level) {
@@ -1196,8 +1051,10 @@ namespace MCC::Splitscreen {
             ImGui::PushItemWidth(180);
             if (ImGui::Combo("Button Layout", &current_preset[slot_index], preset_names, IM_ARRAYSIZE(preset_names))) {
                 ControllerPreset preset = static_cast<ControllerPreset>(current_preset[slot_index]);
-                if (preset != ControllerPreset::Custom) {
-                    ApplyControllerPreset(p_slot->mapping, preset);
+                if (preset == ControllerPreset::Custom) {
+                    p_slot->layout = -1;   // keep the buttons as they are; edit them below
+                } else {
+                    SetSlotLayout(slot_index, static_cast<int>(preset), nullptr);
                     auto p_engine = GameEngine();
                     if (MCC::IsInGame() && p_engine) {
                         p_engine->load_setting();
@@ -1540,7 +1397,10 @@ namespace MCC::Splitscreen {
             ImGui::Indent();
 
             // Gamepad mapping UI
-            p_slot->mapping.ImGuiContext();
+            if (p_slot->mapping.ImGuiContext()) {
+                p_slot->layout = -1;   // hand-edited: keep these buttons in every game
+                current_preset[slot_index] = static_cast<int>(ControllerPreset::Custom);
+            }
 
             // Axis Options
             ImGui::Separator();

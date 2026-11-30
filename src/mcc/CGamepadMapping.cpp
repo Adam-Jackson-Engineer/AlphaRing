@@ -10,6 +10,8 @@ static std::array<const char*, 16> button_names {
         "A","B","X","Y"
 };
 
+// MCC's GameAbstractButton order (names checked against MCC-Win64-Shipping.exe, Nov 2026;
+// see docs/controls/MCC-INTERNALS.md in the RingChief repo).
 static std::array<const char*, 66> action_names {
         "Jump",
         "Switch Grenades 1",
@@ -22,8 +24,8 @@ static std::array<const char*, 66> action_names {
         "Use Right Weapon",
         "Crouch",
         "Player Zoom",
-        nullptr,
-        nullptr,
+        "Zoom In (keyboard only)",
+        "Zoom Out (keyboard only)",
         "Swap/Reload Left Weapon",
         "Sprint",
         "Banshee Bomb",
@@ -32,10 +34,10 @@ static std::array<const char*, 66> action_names {
         "Player Move Left", // H1A
         "Player Move Right", // H1A
         "Multiplayer Scoreboard",
-        "Vehicle Function 2",
-        "Vehicle Function 3",
+        "Vehicle Trick 1",
+        "Vehicle Trick 2",
         "Use Equipment",
-        "Vehicle Function 1",
+        "Vehicle Secondary (boost, LT)",
         "Editor Ascend",
         "Editor Descend",
         "Drop/Pickup",
@@ -56,7 +58,7 @@ static std::array<const char*, 66> action_names {
         "PAUSE/RESUME PLAYBACK",
         "FAST FORWARD",
         "TOGGLE FREECAM",
-        "BOOST",
+        "THEATER CAMERA BOOST",
         "THEATER PANNING",
         "THEATER ASCEND",
         "THEATER DESCEND",
@@ -66,17 +68,17 @@ static std::array<const char*, 66> action_names {
         "Duplicate",
         "Lock",
         "Reset",
-        "Select Next Grenades 2",
-        "Select Previous Grenades 2",
+        "Reload Left Weapon",
+        "Previous Grenade",
         "Special Action",
         "Open Loadouts Menu",
         "Toggle Display Waypoint Markers",
         "Toggle Display Waypoint Markers Alternative",
-        "Push to Talk", // not sure
-        "Vehicle Ascend",
-        "Vehicle Descend",
-        "Select Previous Grenades",
-        "Select Next Grenades",
+        "Ping / Push to Talk",
+        "Hornet Up",
+        "Hornet Down",
+        "Flashlight (alt, CE/H2)",
+        "Next Grenade",
 };
 
 const std::array<const char *, 16>* CGamepadMapping::ButtonNames() {return &button_names;}
@@ -86,7 +88,7 @@ const std::array<const char *, 66>* CGamepadMapping::ActionNames() {return &acti
 #include <imgui.h>
 #include <cstdio>
 
-void CGamepadMapping::ImGuiContext() {
+bool CGamepadMapping::ImGuiContext() {
     char buffer[10];
     bool result = false;
 
@@ -110,4 +112,5 @@ void CGamepadMapping::ImGuiContext() {
         auto p_engine = GameEngine();
         if (p_engine) p_engine->load_setting();
     }
+    return result;
 }

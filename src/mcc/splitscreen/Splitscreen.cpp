@@ -12,6 +12,10 @@
 #include "../CGameManager.h"
 #include "../InstanceConfig.h"
 #include "ringchief/GameBridge.h"
+#include "ringchief/ControllerLayouts.h"
+#include "../CUserProfileJson.h"
+#include "../CGameGlobal.h"
+#include "mcc/mcc.h"
 
 namespace MCC::Splitscreen {
     DefDetourFunction(__int64, __fastcall, get_index_by_xuid, void* a1, __int64 xuid) {
@@ -24,6 +28,83 @@ namespace MCC::Splitscreen {
     }
 
     // todo:: let other players have the ability to pause the game
+
+    std::string g_last_buttons_file;
+
+    // Writes <dll folder>\alpha_ring\layouts\<game>-<time>-p<slot>.json: MCC's own mapping and
+    // controller settings for Player 1 (whatever layout is chosen in MCC's settings), and the
+    // mapping this slot uses now. Returns the file name, or an error message.
+    std::string SaveButtonsToFile(int index) {
+        using json = nlohmann::json;
+        static const char* games[] = {"Halo1", "Halo2", "Halo3", "Halo4", "Halo2A", "Halo3ODST", "HaloReach"};
+        auto* g = GameGlobal();
+        int game = g ? static_cast<int>(g->current_game) : -1;
+        json out;
+        out["game"] = (game >= 0 && game < 7) ? games[game] : "menu";
+        out["slot"] = index + 1;
+        out["in_game"] = MCC::IsInGame();
+        out["mcc_build_of_tables"] = RingChief::Controls::MccBuild();
+
+        auto p_mng = GameManager();
+        __int64 xuid = CGameManager::get_xuid(0);
+        if (p_mng && xuid) {
+            if (auto* m = p_mng->ppOriginal.retrive_gamepad_mapping(p_mng, xuid)) {
+                out["mcc_player1"] = RingChief::Controls::NamedMapping(*m, game);
+                out["mcc_player1_clashes"] = RingChief::Controls::ClashesJson(*m, game);
+                json raw; MCC::Splitscreen::to_json(raw, *m); out["mcc_player1_raw"] = raw["actions"];
+            }
+            if (auto* up = p_mng->ppOriginal.get_player_profile(p_mng, xuid)) {
+                json pj; MCC::Splitscreen::to_json(pj, *up);
+                json c;
+                for (const char* k : {"ButtonPreset", "StickPreset", "SwapTriggersAndBumpers", "LeftyToggle", "HoldToZoom",
+                                      "CrouchLockEnabled", "DualWieldInverted", "ControllerDualWieldInverted",
+                                      "ControllerHornetControlJoystick", "ControllerBansheeTrickButtonsSwapped",
+                                      "UseDoublePressJumpToJetpack", "UseModernAimControl", "LookControlsInverted",
+                                      "AircraftControlsInverted"})
+                    if (pj.contains(k)) c[k] = pj[k];
+                out["mcc_player1_settings"] = c;
+                // The raw bytes around the button settings, in case a field is mis-sized.
+                const auto* b = reinterpret_cast<const unsigned char*>(up);
+                char hex[3 * 0x20 + 1] = {0};
+                for (int i = 0; i < 0x20; i++) snprintf(hex + i * 3, 4, "%02x ", b[0x1C0 + i]);
+                out["mcc_player1_bytes_1C0"] = hex;
+            }
+        }
+        if (auto* p = CGameManager::get_profile(index)) {
+            out["slot_layout"] = p->layout >= 0 ? RingChief::Controls::LayoutName(p->layout) : "custom (set by hand)";
+            out["slot_now"] = RingChief::Controls::NamedMapping(p->mapping, game);
+            out["slot_now_clashes"] = RingChief::Controls::ClashesJson(p->mapping, game);
+            // What Ring Chief's table for this layout says, to compare with mcc_player1 when
+            // MCC's own settings are set to the same layout.
+            if (p->layout >= 0) {
+                CGamepadMapping expected{};
+                RingChief::Controls::MccLayout(expected, game, p->layout);
+                json raw; MCC::Splitscreen::to_json(raw, expected); out["mcc_table_for_layout_raw"] = raw["actions"];
+            }
+        }
+
+        HMODULE self = nullptr;
+        wchar_t path[MAX_PATH] = {0};
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                reinterpret_cast<LPCWSTR>(&SaveButtonsToFile), &self) ||
+            !GetModuleFileNameW(self, path, MAX_PATH)) return g_last_buttons_file = "error: no dll folder";
+        std::wstring dir = path;
+        dir = dir.substr(0, dir.find_last_of(L"\\/") + 1) + L"alpha_ring\\layouts\\";
+        CreateDirectoryW(dir.c_str(), nullptr);
+        SYSTEMTIME t; GetLocalTime(&t);
+        char name[96];
+        snprintf(name, sizeof(name), "%s-%04u%02u%02u-%02u%02u%02u-p%d.json", out["game"].get<std::string>().c_str(),
+                 t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, index + 1);
+        std::wstring file = dir + std::wstring(name, name + strlen(name));
+        std::string text = out.dump(2);
+        HANDLE h = CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (h == INVALID_HANDLE_VALUE) return g_last_buttons_file = "error: can't write layouts folder";
+        DWORD wrote = 0;
+        WriteFile(h, text.data(), (DWORD)text.size(), &wrote, nullptr);
+        CloseHandle(h);
+        LOG_INFO("[CONTROLS] Saved buttons to alpha_ring\\layouts\\{}", name);
+        return g_last_buttons_file = std::string("alpha_ring\\layouts\\") + name;
+    }
 
     bool Initialize() {
         bool result;
@@ -277,6 +358,7 @@ namespace MCC::Splitscreen {
             if (MCC::IsInGame() && p_mng && (xuid = CGameManager::get_xuid(0))) {
                 memcpy(&p_profile->profile, p_mng->ppOriginal.get_player_profile(p_mng, xuid), sizeof(CUserProfile));
                 memcpy(&p_profile->mapping, p_mng->ppOriginal.retrive_gamepad_mapping(p_mng, xuid), sizeof(CGamepadMapping));
+                p_profile->layout = -1;   // MCC's buttons for this game, kept as-is
                 if (p_engine)
                     p_engine->load_setting();
                 ProfileManager::MarkDirty(index);
@@ -284,6 +366,14 @@ namespace MCC::Splitscreen {
         }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("Copy profile settings from logged-in Player 1 (must be in-game)");
+
+        // Controller layout study: save MCC's own buttons (from MCC's settings for Player 1)
+        // next to the buttons this player has now, to alpha_ring\layouts\.
+        ImGui::SameLine();
+        if (ImGui::Button("Save buttons to file")) SaveButtonsToFile(index);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Writes MCC's buttons for Player 1 and this player's buttons to alpha_ring\\layouts\\ (layout study)");
+        if (!g_last_buttons_file.empty()) ImGui::TextWrapped("Saved: %s", g_last_buttons_file.c_str());
 
         // Raw profile view for advanced debugging
         bool is_disabled = (!index && !p_setting->b_override_profile) || (index && p_setting->b_use_player0_profile);

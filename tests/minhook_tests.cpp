@@ -12,7 +12,16 @@
 namespace {
     __declspec(noinline) int Target(int x) { volatile int y = x; return y * 2 + 1; }
     int (*g_original)(int) = nullptr;
-    int Detour(int x) { return g_original(x) + 1000; }
+    std::atomic<int> g_inside{0};   // threads currently in Detour
+    int Detour(int x) { ++g_inside; int r = g_original(x) + 1000; --g_inside; return r; }
+
+    // After disabling, a thread that jumped into Detour just before may still be about to call
+    // the trampoline; removing the hook frees it. Wait for those calls to finish (CI machines
+    // are slow enough to hit this; it crashed pre12-pre14 builds).
+    void WaitForDetourCalls() {
+        Sleep(50);
+        while (g_inside.load() != 0) Sleep(1);
+    }
 }
 
 TEST_CASE("minhook: hooks a function while other threads run, unhooks, and force-removes") {
@@ -35,6 +44,7 @@ TEST_CASE("minhook: hooks a function while other threads run, unhooks, and force
     // Normal remove restores the bytes; force only forgets the hook (used when a game module
     // was unloaded). Here the code still exists, so re-enable first, then force-remove and
     // put the bytes back by hand via a fresh hook cycle.
+    WaitForDetourCalls();
     REQUIRE(MH_RemoveHook(reinterpret_cast<void*>(&Target), 0) == MH_OK);
     CHECK(Target(5) == 11);
     REQUIRE(MH_CreateHook(reinterpret_cast<void*>(&Target), reinterpret_cast<void*>(&Detour), reinterpret_cast<void**>(&g_original)) == MH_OK);

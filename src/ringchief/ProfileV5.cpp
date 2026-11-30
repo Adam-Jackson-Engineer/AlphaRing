@@ -87,9 +87,13 @@ namespace RingChief {
             auto m = c.find("customMapping");
             if (m != c.end() && m->is_array() && m->size() == 66) {
                 out.has_custom_mapping = true;
+                // The website numbers actions with MCC's list MINUS the two unnamed entries at
+                // 11 and 12, so its #11 onward is MCC's #13 onward. Convert to MCC's order.
                 for (size_t i = 0; i < 66; i++) {
+                    size_t to = WebActionToMcc(i);
+                    if (to >= 66) continue;
                     int b = (*m)[i].is_number_integer() ? (*m)[i].get<int>() : 0;
-                    out.custom_mapping.actions[i] = static_cast<CGamepadMapping::eButton>(std::clamp(b, 0, 15));
+                    out.custom_mapping.actions[to] = static_cast<CGamepadMapping::eButton>(std::clamp(b, 0, 15));
                 }
             }
         }

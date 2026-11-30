@@ -648,16 +648,19 @@ namespace MCC::Splitscreen {
         const auto X = CGamepadMapping::X;
         const auto Y = CGamepadMapping::Y;
 
-        // Action indices, exactly as in CGamepadMapping's action_names table (MCC's order).
-        // (Until Sept 2026 indices 11+ here were shifted: Sprint pointed at "Player Move
-        // Forward", Equipment at "Editor Ascend", and so on.)
+        // Action indices in MCC's own order: CGamepadMapping's action_names table, INCLUDING
+        // its two unnamed entries at 11 and 12. Checked against a real MCC mapping saved by
+        // the original AlphaRing (Zoom & Shoot: Back at 20, LS at 13/14, LB at 23).
+        // (Sept 2026 wrongly moved these down by two, which left Scoreboard on its default,
+        // Left Trigger, and broke vehicle buttons. Nov 2026 put them back.)
         enum Action {
             Jump = 0, SwitchGrenades = 1, Action_ = 2, Reload = 3, ChangeWeapon = 4,
             Melee = 5, Flashlight = 6, ThrowGrenade = 7, Fire = 8, Crouch = 9,
-            Zoom = 10, SwapReloadLeft = 11, Sprint = 12, BansheeBomb = 13,
-            Scoreboard = 18, VehicleFunc2 = 19, VehicleFunc3 = 20, Equipment = 21,
-            VehicleFunc1 = 22, UseLeftWeapon = 47
+            Zoom = 10, SwapReloadLeft = 13, Sprint = 14, BansheeBomb = 15,
+            Scoreboard = 20, VehicleFunc2 = 21, VehicleFunc3 = 22, Equipment = 23,
+            VehicleFunc1 = 24, UseLeftWeapon = 49
         };
+        static_assert(UseLeftWeapon < 66, "action index out of range");
 
         // Clear all mappings first
         memset(&mapping, 0, sizeof(mapping));

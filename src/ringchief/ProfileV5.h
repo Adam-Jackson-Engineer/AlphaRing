@@ -25,6 +25,10 @@ namespace RingChief {
 
     // Reads the identity/controls part of a v5 profile. Returns false (with err) if it
     // isn't usable (missing id or gamertag); tolerant of everything else.
+    // Website action number -> MCC action number. The website's list leaves out MCC's two
+    // unnamed actions (11, 12), so 0-10 match and 11+ move up by two. 66+ = not in MCC.
+    inline size_t WebActionToMcc(size_t web) { return web <= 10 ? web : web + 2; }
+
     bool ParseV5(const json& j, V5Profile& out, std::string& err);
 
     // Builds the in-game MCC profile for a player: starts from `base` (the slot's

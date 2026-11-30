@@ -185,15 +185,29 @@ TEST_CASE("the built-in baseline is a sane MCC profile") {
 }  // TEST_SUITE
 
 TEST_SUITE("profile") {
+TEST_CASE("website layouts land on MCC's action numbers (Scoreboard on Back, not Left Trigger)") {
+    // The website's Zoom & Shoot (its own numbering): Scoreboard #18 = Back, Equipment #21 = LB.
+    json m = json::array();
+    for (int i = 0; i < 66; i++) m.push_back(0);
+    m[10] = 0;  m[11] = 8;  m[12] = 8;  m[18] = 7;  m[21] = 10;  m[47] = 0;
+    V5Profile p;
+    std::string err;
+    REQUIRE(ParseV5(Profile("p_z", "Z", {{"controls", {{"preset", 2}, {"customMapping", m}}}}), p, err));
+    CHECK(static_cast<int>(p.custom_mapping.actions[20]) == 7);    // MCC "Multiplayer Scoreboard"
+    CHECK(static_cast<int>(p.custom_mapping.actions[23]) == 10);   // MCC "Use Equipment"
+    CHECK(static_cast<int>(p.custom_mapping.actions[13]) == 8);    // MCC "Swap/Reload Left Weapon"
+    CHECK(static_cast<int>(p.custom_mapping.actions[14]) == 8);    // MCC "Sprint"
+}
+
 TEST_CASE("a modded layout keeps its base layout name and applies the saved buttons") {
     json m = json::array();
-    for (int i = 0; i < 66; i++) m.push_back(i == 12 ? 12 : 0);   // Sprint (action 12) on A
+    for (int i = 0; i < 66; i++) m.push_back(i == 12 ? 12 : 0);   // website #12 = Sprint, on A
     V5Profile p;
     std::string err;
     REQUIRE(ParseV5(Profile("p_x", "X", {{"controls", {{"preset", 2}, {"customMapping", m}}}}), p, err));
     CHECK(p.base_preset == 2);            // "Modded Zoom & Shoot"
     CHECK(p.controller_preset == 6);      // the saved buttons are what the game gets
-    CHECK(static_cast<int>(p.custom_mapping.actions[12]) == 12);
+    CHECK(static_cast<int>(p.custom_mapping.actions[14]) == 12);   // MCC #14 = Sprint
     REQUIRE(ParseV5(Profile("p_y", "Y", {{"controls", {{"preset", 2}}}}), p, err));
     CHECK(p.controller_preset == 2);      // plain Zoom & Shoot
     CHECK_FALSE(p.has_custom_mapping);

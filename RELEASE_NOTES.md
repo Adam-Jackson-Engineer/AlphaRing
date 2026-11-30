@@ -8,6 +8,7 @@ Launch MCC with **Anti-Cheat Disabled**, then press **Sign in with a code** in t
 window and enter the code on your phone at `halo.dronedude.app/code`.
 
 ### In this build
+- **Diagnostics:** if the website refuses the in-game connection, the error now shows the address that answered, and the full reply is saved to `alpha_ring\hub-refused.txt` next to the DLL.
 - **Join a group with its code:** type the group's add code (the one friends use on the website) in the Ring Chief window under "Join group". No password. When signed in, "Switch group" moves the PC to another group the same way.
 - **Nucleus Co-op fix:** MCC could crash about 20-60 seconds after starting under Nucleus with "native split-screen" on. Cause: while installing its hooks, AlphaRing listed threads through a Windows call that MCC's built-in browser had half-hooked at that moment. AlphaRing now builds MinHook from source and lists threads another way.
 - The live connection retries once without a proxy if the site answers 404.

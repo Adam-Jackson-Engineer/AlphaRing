@@ -1,6 +1,10 @@
+// winsock2 before windows.h/winhttp.h so WINHTTP_CONNECTION_INFO and sockaddr_in6 exist.
+#include <winsock2.h>
+#include <ws2tcpip.h>
 #include "Http.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <vector>
 
 namespace RingChief {
@@ -41,9 +45,62 @@ namespace RingChief {
             return s;
         }
 
+        // The address the request went to ("1.2.3.4:443"), or "" if WinHTTP won't say.
+        std::string PeerOf(HINTERNET request) {
+            WINHTTP_CONNECTION_INFO info{};
+            DWORD size = sizeof(info);
+            if (!WinHttpQueryOption(request, WINHTTP_OPTION_CONNECTION_INFO, &info, &size)) return "";
+            char host[64] = {0};
+            DWORD port = 0;
+            if (info.RemoteAddress.ss_family == AF_INET) {
+                auto* a = reinterpret_cast<const sockaddr_in*>(&info.RemoteAddress);
+                const unsigned char* b = reinterpret_cast<const unsigned char*>(&a->sin_addr);
+                snprintf(host, sizeof(host), "%u.%u.%u.%u", b[0], b[1], b[2], b[3]);
+                port = ntohs(a->sin_port);
+            } else if (info.RemoteAddress.ss_family == AF_INET6) {
+                auto* a = reinterpret_cast<const sockaddr_in6*>(&info.RemoteAddress);
+                const unsigned char* b = reinterpret_cast<const unsigned char*>(&a->sin6_addr);
+                int n = 0;
+                for (int i = 0; i < 16; i += 2) n += snprintf(host + n, sizeof(host) - n, i ? ":%x" : "%x", (b[i] << 8) | b[i + 1]);
+                port = ntohs(a->sin6_port);
+            } else return "";
+            return std::string(host) + ":" + std::to_string(port);
+        }
+
+        // A refused WebSocket upgrade: write everything WinHTTP saw to
+        // <dll folder>/alpha_ring/hub-refused.txt so it can be read after the game.
+        void SaveRefusal(HINTERNET request, const std::wstring& url, bool direct) {
+            HMODULE self = nullptr;
+            wchar_t path[MAX_PATH] = {0};
+            if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                    reinterpret_cast<LPCWSTR>(&SaveRefusal), &self) ||
+                !GetModuleFileNameW(self, path, MAX_PATH)) return;
+            std::wstring file = path;
+            file = file.substr(0, file.find_last_of(L"\\/") + 1) + L"alpha_ring\\hub-refused.txt";
+            DWORD size = 0;
+            WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, nullptr, &size, WINHTTP_NO_HEADER_INDEX);
+            std::wstring raw(size / sizeof(wchar_t) + 1, L'\0');
+            if (size) WinHttpQueryHeaders(request, WINHTTP_QUERY_RAW_HEADERS_CRLF, WINHTTP_HEADER_NAME_BY_INDEX, raw.data(), &size, WINHTTP_NO_HEADER_INDEX);
+            std::string text = "url: ";
+            for (wchar_t c : url) text += (c < 128 ? (char)c : '?');
+            text += std::string("\r\nproxy: ") + (direct ? "none (direct)" : "default") + "\r\npeer: " + PeerOf(request) + "\r\n\r\n";
+            for (wchar_t c : raw) { if (!c) break; text += (c < 128 ? (char)c : '?'); }
+            HANDLE h = CreateFileW(file.c_str(), FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+            if (h == INVALID_HANDLE_VALUE) return;
+            SYSTEMTIME t; GetLocalTime(&t);
+            char stamp[64];
+            int n = snprintf(stamp, sizeof(stamp), "==== %04u-%02u-%02u %02u:%02u:%02u\r\n", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+            DWORD wrote = 0;
+            WriteFile(h, stamp, (DWORD)n, &wrote, nullptr);
+            WriteFile(h, text.data(), (DWORD)text.size(), &wrote, nullptr);
+            CloseHandle(h);
+        }
+
         // " from <server>, HTTP/2 [, cf]" for error messages: who answered and how.
         std::string Answered(HINTERNET request) {
             std::string out;
+            std::string peer = PeerOf(request);
+            if (!peer.empty()) out += " at " + peer;
             wchar_t server[128] = {0};
             DWORD size = sizeof(server);
             if (WinHttpQueryHeaders(request, WINHTTP_QUERY_SERVER, WINHTTP_HEADER_NAME_BY_INDEX, server, &size, WINHTTP_NO_HEADER_INDEX)) {
@@ -180,6 +237,7 @@ namespace RingChief {
         }
         http_status = StatusOf(request);
         if (http_status != 101) {
+            if (http_status != 401) SaveRefusal(request, server.host + L":" + std::to_wstring(server.port) + server.base_path + Widen(path), direct);
             err = http_status == 401 ? "Login expired, sign in again" : "Server refused the connection (HTTP " + std::to_string(http_status) + Answered(request) + ")";
             WinHttpCloseHandle(request); Close(); return false;
         }

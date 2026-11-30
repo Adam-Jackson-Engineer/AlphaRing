@@ -147,6 +147,39 @@ TEST_CASE("follower: welcome, live profile edits, removal, night and teams reach
     REQUIRE(Run(s, hub, [&] { return s.NightName().empty(); }));
 }
 
+TEST_CASE("teams: night updates only change teams that changed on the website") {
+    uint16_t port = RandomPort();
+    ScriptedHub hub(port);
+    FakeGame game("PC_t");
+    Session s(game, Opts(port));
+    s.Start();
+    Run(s, hub, [&] { return !hub.peers.empty(); });
+
+    json night{{"id", "n_1"}, {"name", "Friday"}, {"teams", {{"p_a", 0}, {"p_b", 1}}}};
+    hub.Send(Welcome({Profile("p_a", "Alpha"), Profile("p_b", "Bravo")}, night));
+    REQUIRE(Run(s, hub, [&] { return game.apply_teams_calls == 1; }));   // first sync: everyone
+    CHECK(game.teams.size() == 2);
+
+    // Something else about the night changes (a score, a player joins): no team is touched,
+    // so teams changed in game stay as they are.
+    night["name"] = "Friday!";
+    hub.Send({{"type", "night"}, {"night", night}});
+    REQUIRE(Run(s, hub, [&] { return s.NightName() == "Friday!"; }));
+    CHECK(game.apply_teams_calls == 1);
+
+    // One player's team changes on the website: only that player is set.
+    night["teams"]["p_b"] = 4;
+    hub.Send({{"type", "night"}, {"night", night}});
+    REQUIRE(Run(s, hub, [&] { return game.apply_teams_calls == 2; }));
+    CHECK(game.teams.size() == 1);
+    CHECK(game.teams.at("p_b") == 4);
+
+    // The host presses Set teams / Balance: everyone is set, even unchanged.
+    hub.Send({{"type", "teams"}, {"teams", night["teams"]}, {"applyNow", true}});
+    REQUIRE(Run(s, hub, [&] { return game.apply_teams_calls == 3; }));
+    CHECK(game.teams.size() == 2);
+}
+
 TEST_CASE("follower: slot claims apply only to its own instance, then it reports the new slot") {
     uint16_t port = RandomPort();
     ScriptedHub hub(port);

@@ -8,6 +8,7 @@ Launch MCC with **Anti-Cheat Disabled**, then press **Sign in with a code** in t
 window and enter the code on your phone at `halo.dronedude.app/code`.
 
 ### In this build
+- **Teams no longer reset by themselves:** the website's teams were re-applied whenever anything about the night changed (a score, a player joining, a reconnect), undoing teams picked in game. Now a player's team only changes when it changes on the website, or when the host presses Set teams / Balance / Shuffle.
 - **Controller layouts fixed:** since September every layout bound actions after #10 two places off, so Scoreboard sat on Left Trigger (Zoom in Zoom & Shoot) and vehicle buttons were wrong. Layouts now use MCC's real action numbers, and layouts saved on the website are converted when loaded.
 - **Nucleus Co-op: Ring Chief now connects.** Under Nucleus, MCC also loads Goldberg's Xbox Live emulator (`xlive64.dll`), which intercepts every web request in the game and answered Ring Chief's with a fake "404". Ring Chief now uses its own private copy of Windows' web library (`alpha_ring
 c_winhttp_*.dll`, copied from System32), which the emulator doesn't touch. Set `RINGCHIEF_SHARED_WINHTTP=1` to turn this off.

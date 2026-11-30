@@ -592,11 +592,11 @@ namespace RingChief {
         } else if (type == "night") {
             night_ = msg.contains("night") ? msg["night"] : json();
             if (welcome_.is_object()) welcome_["night"] = night_;
-            if (night_.is_object() && night_.contains("teams")) ApplyTeamsFrom(night_["teams"]);
+            if (night_.is_object() && night_.contains("teams")) ApplyTeamsFrom(night_["teams"], false);
             if (from_server) backup_dirty_ = true;
         } else if (type == "teams") {
             if (night_.is_object()) night_["teams"] = msg.value("teams", json::object());
-            ApplyTeamsFrom(msg.value("teams", json::object()));
+            ApplyTeamsFrom(msg.value("teams", json::object()), msg.value("applyNow", true));
         } else if (type == "assign") {
             if (msg.value("instanceId", "") == game_.InstanceId()) {
                 int slot = msg.value("slot", -1);
@@ -632,15 +632,23 @@ namespace RingChief {
             }
         }
         game_.SetGroupProfiles(profiles_);
-        if (night_.is_object() && night_.contains("teams")) ApplyTeamsFrom(night_["teams"]);
+        if (night_.is_object() && night_.contains("teams")) ApplyTeamsFrom(night_["teams"], false);
     }
 
-    void Session::ApplyTeamsFrom(const json& teams) {
+    void Session::ApplyTeamsFrom(const json& teams, bool force) {
         std::map<std::string, int> t;
         if (teams.is_object()) {
             for (auto& [pid, v] : teams.items()) if (v.is_number_integer()) t[pid] = std::clamp(v.get<int>(), 0, 7);
         }
-        game_.ApplyTeams(t);
+        game_.RememberTeams(t);
+        std::map<std::string, int> changed;
+        for (const auto& [key, team] : t) {
+            auto old = last_teams_.find(key);
+            if (force || !have_last_teams_ || old == last_teams_.end() || old->second != team) changed[key] = team;
+        }
+        last_teams_ = t;
+        have_last_teams_ = true;
+        if (!changed.empty()) game_.ApplyTeams(changed);
     }
 
     void Session::OnMatchEnd(const json& match) {

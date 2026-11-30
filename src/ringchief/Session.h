@@ -37,7 +37,10 @@ namespace RingChief {
         virtual void UpdateProfile(const V5Profile& profile) = 0;     // create or edit
         virtual void RemoveProfile(const std::string& id) = 0;
         virtual void AssignSlot(int slot, const std::string& profile_id) = 0;
+        // Set these players'/seats' teams now (only the entries given).
         virtual void ApplyTeams(const std::map<std::string, int>& teams) = 0;
+        // The whole team list, for players who sit down later. Doesn't change anyone's team.
+        virtual void RememberTeams(const std::map<std::string, int>& teams) {}
         // {"inGame":bool,"game":..,"mode":..,"map":..,"matchEpoch":n,"players":[...]} or null
         virtual json LiveStats() = 0;
         // How this screen is set up, for the phone remote:
@@ -134,7 +137,12 @@ namespace RingChief {
         void ApplyWelcome(const json& welcome);
         std::string GroupKeyForStorage() const;
         void SaveLocalCopy(bool force_backup);
-        void ApplyTeamsFrom(const json& teams);
+        // force: apply every entry (the host pressed Set teams / Balance). Otherwise only
+        // entries that changed since last time, so a team picked in game isn't overwritten
+        // whenever anything else about the night changes.
+        void ApplyTeamsFrom(const json& teams, bool force);
+        std::map<std::string, int> last_teams_;
+        bool have_last_teams_ = false;
         void SendUp(const json& msg);           // hub: to server; follower: to hub
         void SendHello();
         json MyInstance();

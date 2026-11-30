@@ -271,3 +271,23 @@ TEST_CASE("joincode: a PC joins a group with its add code, and the host can disc
     say("RC_JOIN_SIGNED_OUT " + s.Error());
     s.Shutdown();
 }
+
+// Under Nucleus Co-op, Goldberg's Xbox Live emulator (xlive64.dll) patches winhttp.dll and
+// answers every request itself ("HTTP/1.1 404 OK"). With it loaded, Ring Chief must still
+// reach the real site: a hub upgrade with a made-up token has to get the site's 401.
+// RC_XLIVE_DLL = path to xlive64.dll, RC_XLIVE_SERVER = e.g. halo.dronedude.app
+TEST_CASE("xlive: the website is reachable with Goldberg's xlive64.dll loaded" * doctest::skip(Env("RC_XLIVE_DLL").empty())) {
+    HMODULE xlive = LoadLibraryA(Env("RC_XLIVE_DLL").c_str());
+    REQUIRE(xlive != nullptr);
+    RingChief::ServerAddr server;
+    std::string err;
+    REQUIRE(RingChief::ParseServer(Env("RC_XLIVE_SERVER"), server, err));
+    auto post = RingChief::PostJson(server, "/api/hub/join", "{\"code\":\"ZZZZZZZZ\"}");
+    MESSAGE("post " << post.status << " " << post.error << " " << post.body.substr(0, 80));
+    CHECK(post.status == 401);
+    RingChief::WebSocket ws;
+    int status = 0;
+    CHECK_FALSE(ws.Connect(server, "/hub", "not-a-real-token", status, err));
+    MESSAGE("status " << status << ": " << err);
+    CHECK(status != 404);   // 401, or a dropped refusal; never the emulator's fake 404
+}

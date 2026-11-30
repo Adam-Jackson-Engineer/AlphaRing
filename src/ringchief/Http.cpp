@@ -2,6 +2,7 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include "Http.h"
+#include "WinHttpPrivate.h"   // WinHttp* calls below use a private, unpatched copy
 
 #include <algorithm>
 #include <cstdio>
